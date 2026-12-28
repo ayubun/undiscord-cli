@@ -19,6 +19,7 @@
   "type": "module",
   "scripts": {
     "start": "npm run watch",
+    "test": "node --test",
     "lint": "eslint src",
     "lint:fix": "eslint src --fix",
     "cli": "node src/cli.js"

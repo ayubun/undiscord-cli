@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { resolveCredentials } from './credentials.js';
 import UndiscordCore from './undiscord/undiscord-core.js';
 import { toSnowflake } from './undiscord/utils/helpers.js';
 import { log } from './undiscord/utils/log.js';
@@ -19,8 +20,8 @@ Undiscord CLI
 Usage: node cli.js [options]
 
 Options:
-  --token, -t          Discord authorization token (required)
-  --author-id, -a      Author ID of messages to delete
+  --token, -t          Discord authorization token (required, or set DISCORD_AUTH_TOKEN)
+  --author-id, -a      Author ID of messages to delete (or set DISCORD_AUTHOR_ID)
 
   --guild-id(s), -g    Server/Guild ID(s) (use "@me" for DMs) (comma-separated)
                        Note: Leaving this blank will run the script against all guilds.
@@ -57,11 +58,17 @@ Options:
   --max-attempts       Max attempts to delete a message (default: 2)
 
   --custom-headers     (ADVANCED) Append custom request headers for all requests.
-                                  This parameter expects a JSON string.
+                                  This parameter expects a JSON string. (or set DISCORD_CUSTOM_HEADERS)
 
   --verbose, -v        Show verbose logs
   --debug, -d          Show debug logs
   --help, -h           Show this help message
+
+Environment variables:
+  DISCORD_AUTH_TOKEN, DISCORD_AUTHOR_ID, DISCORD_CUSTOM_HEADERS
+                       Used when the matching option is not given. Prefer these for the token
+                       and the headers, because other users on the machine can see the options
+                       of a running process.
 
 Examples:
   # Delete all your messages in a specific channel
@@ -99,10 +106,23 @@ Examples:
 `);
 };
 
+const exitWithError = message => {
+  console.error(`Error: ${message}`);
+  process.exit(1);
+};
+
+const parseDays = (flag, value) => {
+  if (value !== undefined && !/^\d+$/.test(value)) exitWithError(`${flag} must be a whole number of days`);
+  return parseInt(value) || undefined;
+};
+
 // Parse arguments
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
-  const nextArg = args[i + 1];
+  const nextValue = args[i + 1];
+  // A following option is never a value. Otherwise a missing value would silently drop a filter.
+  const nextArg = /^(--|-[a-z]$)/.test(nextValue) ? undefined : nextValue;
+  const argIndex = i;
 
   switch (arg) {
     case '--help':
@@ -156,12 +176,12 @@ for (let i = 0; i < args.length; i++) {
       break;
     case '--min-age-in-days':
     case '--min-age':
-      options.minAge = parseInt(nextArg) || undefined;
+      options.minAge = parseDays(arg, nextArg);
       i++;
       break;
     case '--max-age-in-days':
     case '--max-age':
-      options.maxAge = parseInt(nextArg) || undefined;
+      options.maxAge = parseDays(arg, nextArg);
       i++;
       break
     case '--content':
@@ -205,7 +225,7 @@ for (let i = 0; i < args.length; i++) {
       i++;
       break;
     case '--custom-headers':
-      options.customHeaders = JSON.parse(nextArg) || undefined;
+      options.customHeaders = nextArg;
       i++;
     case '--no-confirm':
       options.askForConfirmation = false;
@@ -220,17 +240,20 @@ for (let i = 0; i < args.length; i++) {
       break
     default:
       if (arg.startsWith('-')) {
-        console.error(`Unknown option: ${arg}`);
+        console.error(`Unknown option: ${arg.match(/^--[^=]*|^-.?/)[0]}`);
         process.exit(1);
       }
+      exitWithError('Unexpected argument (quote values that contain spaces)');
   }
+
+  if (i > argIndex && !nextArg?.trim()) exitWithError(`${arg} needs a value`);
 }
 
 // Validate required options
-if (!options.authToken) {
-  console.error('Error: --token is required');
-  showHelp();
-  process.exit(1);
+try {
+  Object.assign(options, resolveCredentials(options, process.env));
+} catch (error) {
+  exitWithError(error.message);
 }
 
 if (!options.channelIds || options.channelIds.length === 0) {
@@ -375,6 +398,9 @@ async function getAllDmIds(authToken, customHeaders) {
 async function main() {
   try {
     log.info('🔧 Configuring undiscord...');
+    if (!options.authorId) {
+      log.warn('No author ID was given, so messages from every author can be deleted where you have permission');
+    }
 
     if (!debugLogging) {
       console.debug = function () { };
