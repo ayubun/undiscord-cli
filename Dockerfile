@@ -13,6 +13,7 @@ FROM node:18-alpine AS runtime
 
 WORKDIR /app
 
+COPY --from=setup /app/package.json ./
 COPY --from=setup /app/src/ ./src/
 COPY --from=setup /app/node_modules/ ./node_modules/
 

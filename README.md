@@ -29,6 +29,27 @@ node ./src/cli.js --help
 
 ---
 
+The token, author ID, and custom headers can also come from environment variables. This keeps them out of the process list, where other users on the machine can see command line options:
+
+| Variable | Option |
+| --- | --- |
+| `DISCORD_AUTH_TOKEN` | `--token` |
+| `DISCORD_AUTHOR_ID` | `--author-id` |
+| `DISCORD_CUSTOM_HEADERS` | `--custom-headers` (one line of JSON) |
+
+An option wins over its variable. An empty token or headers variable counts as unset.
+
+Always set the author ID to your own user ID. Without one, the search matches messages from every author, and the CLI deletes them wherever you have permission to.
+
+For Docker, put the variables in a `.env` file that only you can read (`chmod 600 .env`). Docker takes each value literally, so do not add quotes around it:
+
+```bash
+docker build -t undiscord-cli .
+docker run --rm --env-file .env undiscord-cli --min-age 30
+```
+
+---
+
 The Undiscord CLI provides you with the ability to supply custom request headers. If you are an advanced user, it is recommended to set at least `Cookie`, `User-Agent`, and `X-Super-Properties`. The `--custom-headers` field will be appended to all requests made via the CLI:
 
 ```bash
